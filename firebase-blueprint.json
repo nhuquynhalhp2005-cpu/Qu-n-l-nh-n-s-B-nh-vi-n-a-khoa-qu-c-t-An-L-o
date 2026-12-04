@@ -1,0 +1,261 @@
+{
+  "entities": {
+    "HrAccount": {
+      "title": "HrAccount",
+      "description": "Authenticated user account and HR RBAC role assignment",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "username": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["super_admin", "director", "hr_manager", "hr_staff", "dept_head", "accountant", "employee"] },
+        "department": { "type": "string", "maxLength": 120 },
+        "assignedDepartments": { "type": "array", "maxItems": 20 },
+        "employeeId": { "type": "string", "maxLength": 128 },
+        "mustChangePassword": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "email", "role", "active", "createdAt", "updatedAt"]
+    },
+    "HrDepartment": {
+      "title": "HrDepartment",
+      "description": "Hospital clinical and administrative department with headcount quota",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "headName": { "type": "string", "maxLength": 120 },
+        "location": { "type": "string", "maxLength": 120 },
+        "targetHeadcount": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "name", "targetHeadcount", "active", "createdAt", "updatedAt"]
+    },
+    "HrRoster": {
+      "title": "HrRoster",
+      "description": "Non-PII hospital staff roster for shift planning and directory lookup",
+      "type": "object",
+      "properties": {
+        "empCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "degree": { "type": "string", "maxLength": 60 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["active", "on_leave", "suspended", "resigned"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["empCode", "fullName", "title", "department", "status", "createdAt", "updatedAt"]
+    },
+    "HrEmployee": {
+      "title": "HrEmployee",
+      "description": "Confidential employee HR profile, contract, license, and compensation record",
+      "type": "object",
+      "properties": {
+        "empCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "gender": { "type": "string", "enum": ["Nam", "Nữ", "Khác"] },
+        "dob": { "type": "string", "maxLength": 20 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "cccd": { "type": "string", "maxLength": 30 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "degree": { "type": "string", "maxLength": 60 },
+        "specialty": { "type": "string", "maxLength": 120 },
+        "contractType": { "type": "string", "enum": ["permanent", "fixed_term", "probation", "collaborator"] },
+        "joinDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "contractEndDate": { "type": "string", "maxLength": 20 },
+        "baseSalary": { "type": "number" },
+        "allowance": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "on_leave", "suspended", "resigned"] },
+        "ownerUid": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["empCode", "fullName", "gender", "phone", "department", "title", "contractType", "joinDate", "baseSalary", "allowance", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "MedicalLicense": {
+      "title": "MedicalLicense",
+      "description": "Practitioner medical license (CCHN) and CME continuing education tracking",
+      "type": "object",
+      "properties": {
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "empCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "licenseNumber": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "scopeOfPractice": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "issuedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "issueDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "expiryDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "cmeHours": { "type": "number" },
+        "cmeRequired": { "type": "number" },
+        "status": { "type": "string", "enum": ["valid", "expiring_soon", "expired"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["employeeId", "empCode", "employeeName", "department", "licenseNumber", "scopeOfPractice", "issuedBy", "issueDate", "expiryDate", "cmeHours", "cmeRequired", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "DutyShift": {
+      "title": "DutyShift",
+      "description": "Hospital shift schedule and attendance check-in record",
+      "type": "object",
+      "properties": {
+        "shiftCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 80 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "shiftDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "shiftType": { "type": "string", "enum": ["morning", "afternoon", "night_duty", "on_call_24h"] },
+        "allowanceAmount": { "type": "number" },
+        "status": { "type": "string", "enum": ["scheduled", "checked_in", "completed", "absent"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shiftCode", "employeeId", "employeeName", "department", "shiftDate", "shiftType", "allowanceAmount", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LeaveRequest": {
+      "title": "LeaveRequest",
+      "description": "Staff leave request and departmental approval workflow",
+      "type": "object",
+      "properties": {
+        "requestCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "leaveType": { "type": "string", "enum": ["annual", "sick", "compensatory", "maternity", "unpaid"] },
+        "startDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "endDate": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "days": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "coverPerson": { "type": "string", "maxLength": 120 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewerName": { "type": "string", "maxLength": 120 },
+        "reviewNote": { "type": "string", "maxLength": 300 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["requestCode", "employeeId", "employeeName", "department", "leaveType", "startDate", "endDate", "days", "reason", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PayrollRecord": {
+      "title": "PayrollRecord",
+      "description": "Monthly salary, duty shift allowance, and deductions calculation",
+      "type": "object",
+      "properties": {
+        "payrollCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "month": { "type": "string", "minLength": 1, "maxLength": 10 },
+        "employeeId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "empCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "employeeName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "maxLength": 80 },
+        "baseSalary": { "type": "number" },
+        "positionAllowance": { "type": "number" },
+        "dutyShiftCount": { "type": "number" },
+        "dutyAllowance": { "type": "number" },
+        "bonus": { "type": "number" },
+        "deductions": { "type": "number" },
+        "netSalary": { "type": "number" },
+        "status": { "type": "string", "enum": ["draft", "approved", "paid"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["payrollCode", "month", "employeeId", "empCode", "employeeName", "department", "baseSalary", "positionAllowance", "dutyShiftCount", "dutyAllowance", "bonus", "deductions", "netSalary", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "RecruitmentCandidate": {
+      "title": "RecruitmentCandidate",
+      "description": "Medical recruitment applicant tracking record",
+      "type": "object",
+      "properties": {
+        "candidateCode": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "email": { "type": "string", "maxLength": 160 },
+        "appliedPosition": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "department": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "degree": { "type": "string", "maxLength": 80 },
+        "experienceYears": { "type": "number" },
+        "hasLicense": { "type": "boolean" },
+        "stage": { "type": "string", "enum": ["applied", "screening", "interview", "offered", "hired", "rejected"] },
+        "interviewDate": { "type": "string", "maxLength": 30 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["candidateCode", "fullName", "phone", "appliedPosition", "department", "experienceYears", "hasLicense", "stage", "createdBy", "createdAt", "updatedAt"]
+    },
+    "HrAuditLog": {
+      "title": "HrAuditLog",
+      "description": "Immutable HR system audit trail",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "module": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "details": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorName", "actorRole", "action", "module", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/hr_accounts/{uid}": {
+      "schema": { "$ref": "#/entities/HrAccount" },
+      "description": "Authenticated user accounts and HR roles"
+    },
+    "/hr_departments/{deptId}": {
+      "schema": { "$ref": "#/entities/HrDepartment" },
+      "description": "Hospital clinical and administrative departments"
+    },
+    "/hr_roster/{empId}": {
+      "schema": { "$ref": "#/entities/HrRoster" },
+      "description": "Public internal staff roster without PII"
+    },
+    "/hr_employees/{empId}": {
+      "schema": { "$ref": "#/entities/HrEmployee" },
+      "description": "Confidential employee profiles, contracts, and base compensation"
+    },
+    "/hr_licenses/{licenseId}": {
+      "schema": { "$ref": "#/entities/MedicalLicense" },
+      "description": "Medical practice licenses and CME training credits"
+    },
+    "/hr_shifts/{shiftId}": {
+      "schema": { "$ref": "#/entities/DutyShift" },
+      "description": "Hospital shift schedules and attendance"
+    },
+    "/hr_leaves/{leaveId}": {
+      "schema": { "$ref": "#/entities/LeaveRequest" },
+      "description": "Staff leave requests and approvals"
+    },
+    "/hr_payrolls/{payrollId}": {
+      "schema": { "$ref": "#/entities/PayrollRecord" },
+      "description": "Monthly payroll calculations and payouts"
+    },
+    "/hr_candidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/RecruitmentCandidate" },
+      "description": "Medical recruitment pipeline candidates"
+    },
+    "/hr_audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/HrAuditLog" },
+      "description": "Immutable HR audit logs"
+    }
+  }
+}

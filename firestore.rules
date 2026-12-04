@@ -1,0 +1,426 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerifiedUser() && request.auth.uid == uid;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'nhuquynhalhp2005@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/hr_accounts/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/hr_accounts/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/hr_accounts/$(request.auth.uid)).data.role == 'super_admin'
+      );
+    }
+
+    function hasRole(allowedRoles) {
+      return isVerifiedUser() &&
+        exists(/databases/$(database)/documents/hr_accounts/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/hr_accounts/$(request.auth.uid)).data.active == true &&
+        get(/databases/$(database)/documents/hr_accounts/$(request.auth.uid)).data.role in allowedRoles;
+    }
+
+    function isHRAdmin() {
+      return hasRole(['director', 'hr_manager', 'hr_staff']);
+    }
+
+    function isManagerOrHR() {
+      return isHRAdmin() || hasRole(['dept_head']);
+    }
+
+    function isActiveUser() {
+      return isAdmin() || isManagerOrHR() || hasRole(['accountant', 'employee']);
+    }
+
+    // Validation Blueprints
+    function isValidAccount(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'role', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'username', 'fullName', 'email', 'role', 'department', 'assignedDepartments', 'employeeId', 'mustChangePassword', 'active', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() > 0 && data.uid.size() <= 128 &&
+        (!('username' in data) || (data.username is string && data.username.size() <= 60)) &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() > 0 && data.email.size() <= 160 &&
+        data.role in ['super_admin', 'director', 'hr_manager', 'hr_staff', 'dept_head', 'accountant', 'employee'] &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 120)) &&
+        (!('assignedDepartments' in data) || (data.assignedDepartments is list && data.assignedDepartments.size() <= 20 && (data.assignedDepartments.size() == 0 || (data.assignedDepartments[0] is string && data.assignedDepartments[0].size() <= 120)))) &&
+        (!('employeeId' in data) || (data.employeeId is string && data.employeeId.size() <= 128)) &&
+        (!('mustChangePassword' in data) || data.mustChangePassword is bool) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDepartment(data) {
+      return data.keys().hasAll(['code', 'name', 'targetHeadcount', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['code', 'name', 'headName', 'location', 'targetHeadcount', 'active', 'createdAt', 'updatedAt']) &&
+        data.code is string && data.code.size() > 0 && data.code.size() <= 30 &&
+        data.name is string && data.name.size() > 0 && data.name.size() <= 120 &&
+        (!('headName' in data) || (data.headName is string && data.headName.size() <= 120)) &&
+        (!('location' in data) || (data.location is string && data.location.size() <= 120)) &&
+        (data.targetHeadcount is int || data.targetHeadcount is float) && data.targetHeadcount >= 0 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRoster(data) {
+      return data.keys().hasAll(['empCode', 'fullName', 'title', 'department', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['empCode', 'fullName', 'title', 'degree', 'department', 'specialty', 'status', 'createdAt', 'updatedAt']) &&
+        data.empCode is string && data.empCode.size() > 0 && data.empCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 80 &&
+        (!('degree' in data) || (data.degree is string && data.degree.size() <= 60)) &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 120 &&
+        (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120)) &&
+        data.status in ['active', 'on_leave', 'suspended', 'resigned'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidEmployee(data) {
+      return data.keys().hasAll(['empCode', 'fullName', 'gender', 'phone', 'department', 'title', 'contractType', 'joinDate', 'baseSalary', 'allowance', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['empCode', 'fullName', 'gender', 'dob', 'phone', 'email', 'cccd', 'department', 'title', 'degree', 'specialty', 'contractType', 'joinDate', 'contractEndDate', 'baseSalary', 'allowance', 'status', 'ownerUid', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.empCode is string && data.empCode.size() > 0 && data.empCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.gender in ['Nam', 'Nữ', 'Khác'] &&
+        (!('dob' in data) || (data.dob is string && data.dob.size() <= 20)) &&
+        data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        (!('cccd' in data) || (data.cccd is string && data.cccd.size() <= 30)) &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 120 &&
+        data.title is string && data.title.size() > 0 && data.title.size() <= 80 &&
+        (!('degree' in data) || (data.degree is string && data.degree.size() <= 60)) &&
+        (!('specialty' in data) || (data.specialty is string && data.specialty.size() <= 120)) &&
+        data.contractType in ['permanent', 'fixed_term', 'probation', 'collaborator'] &&
+        data.joinDate is string && data.joinDate.size() > 0 && data.joinDate.size() <= 20 &&
+        (!('contractEndDate' in data) || (data.contractEndDate is string && data.contractEndDate.size() <= 20)) &&
+        (data.baseSalary is int || data.baseSalary is float) && data.baseSalary >= 0 &&
+        (data.allowance is int || data.allowance is float) && data.allowance >= 0 &&
+        data.status in ['active', 'on_leave', 'suspended', 'resigned'] &&
+        (!('ownerUid' in data) || (data.ownerUid is string && data.ownerUid.size() <= 128)) &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLicense(data) {
+      return data.keys().hasAll(['employeeId', 'empCode', 'employeeName', 'department', 'licenseNumber', 'scopeOfPractice', 'issuedBy', 'issueDate', 'expiryDate', 'cmeHours', 'cmeRequired', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['employeeId', 'empCode', 'employeeName', 'department', 'licenseNumber', 'scopeOfPractice', 'issuedBy', 'issueDate', 'expiryDate', 'cmeHours', 'cmeRequired', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.employeeId is string && data.employeeId.size() > 0 && data.employeeId.size() <= 128 &&
+        data.empCode is string && data.empCode.size() > 0 && data.empCode.size() <= 40 &&
+        data.employeeName is string && data.employeeName.size() > 0 && data.employeeName.size() <= 120 &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 120 &&
+        data.licenseNumber is string && data.licenseNumber.size() > 0 && data.licenseNumber.size() <= 60 &&
+        data.scopeOfPractice is string && data.scopeOfPractice.size() > 0 && data.scopeOfPractice.size() <= 200 &&
+        data.issuedBy is string && data.issuedBy.size() > 0 && data.issuedBy.size() <= 120 &&
+        data.issueDate is string && data.issueDate.size() > 0 && data.issueDate.size() <= 20 &&
+        data.expiryDate is string && data.expiryDate.size() > 0 && data.expiryDate.size() <= 20 &&
+        (data.cmeHours is int || data.cmeHours is float) && data.cmeHours >= 0 &&
+        (data.cmeRequired is int || data.cmeRequired is float) && data.cmeRequired >= 0 &&
+        data.status in ['valid', 'expiring_soon', 'expired'] &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidShift(data) {
+      return data.keys().hasAll(['shiftCode', 'employeeId', 'employeeName', 'department', 'shiftDate', 'shiftType', 'allowanceAmount', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['shiftCode', 'employeeId', 'employeeName', 'title', 'department', 'shiftDate', 'shiftType', 'allowanceAmount', 'status', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.shiftCode is string && data.shiftCode.size() > 0 && data.shiftCode.size() <= 40 &&
+        data.employeeId is string && data.employeeId.size() > 0 && data.employeeId.size() <= 128 &&
+        data.employeeName is string && data.employeeName.size() > 0 && data.employeeName.size() <= 120 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 80)) &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 120 &&
+        data.shiftDate is string && data.shiftDate.size() > 0 && data.shiftDate.size() <= 20 &&
+        data.shiftType in ['morning', 'afternoon', 'night_duty', 'on_call_24h'] &&
+        (data.allowanceAmount is int || data.allowanceAmount is float) && data.allowanceAmount >= 0 &&
+        data.status in ['scheduled', 'checked_in', 'completed', 'absent'] &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeave(data) {
+      return data.keys().hasAll(['requestCode', 'employeeId', 'employeeName', 'department', 'leaveType', 'startDate', 'endDate', 'days', 'reason', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['requestCode', 'employeeId', 'employeeName', 'department', 'leaveType', 'startDate', 'endDate', 'days', 'reason', 'coverPerson', 'status', 'reviewerName', 'reviewNote', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.requestCode is string && data.requestCode.size() > 0 && data.requestCode.size() <= 40 &&
+        data.employeeId is string && data.employeeId.size() > 0 && data.employeeId.size() <= 128 &&
+        data.employeeName is string && data.employeeName.size() > 0 && data.employeeName.size() <= 120 &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 120 &&
+        data.leaveType in ['annual', 'sick', 'compensatory', 'maternity', 'unpaid'] &&
+        data.startDate is string && data.startDate.size() > 0 && data.startDate.size() <= 20 &&
+        data.endDate is string && data.endDate.size() > 0 && data.endDate.size() <= 20 &&
+        (data.days is int || data.days is float) && data.days >= 0.5 &&
+        data.reason is string && data.reason.size() > 0 && data.reason.size() <= 400 &&
+        (!('coverPerson' in data) || (data.coverPerson is string && data.coverPerson.size() <= 120)) &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        (!('reviewerName' in data) || (data.reviewerName is string && data.reviewerName.size() <= 120)) &&
+        (!('reviewNote' in data) || (data.reviewNote is string && data.reviewNote.size() <= 300)) &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPayroll(data) {
+      return data.keys().hasAll(['payrollCode', 'month', 'employeeId', 'empCode', 'employeeName', 'department', 'baseSalary', 'positionAllowance', 'dutyShiftCount', 'dutyAllowance', 'bonus', 'deductions', 'netSalary', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['payrollCode', 'month', 'employeeId', 'empCode', 'employeeName', 'department', 'title', 'baseSalary', 'positionAllowance', 'dutyShiftCount', 'dutyAllowance', 'bonus', 'deductions', 'netSalary', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.payrollCode is string && data.payrollCode.size() > 0 && data.payrollCode.size() <= 40 &&
+        data.month is string && data.month.size() > 0 && data.month.size() <= 10 &&
+        data.employeeId is string && data.employeeId.size() > 0 && data.employeeId.size() <= 128 &&
+        data.empCode is string && data.empCode.size() > 0 && data.empCode.size() <= 40 &&
+        data.employeeName is string && data.employeeName.size() > 0 && data.employeeName.size() <= 120 &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 120 &&
+        (!('title' in data) || (data.title is string && data.title.size() <= 80)) &&
+        (data.baseSalary is int || data.baseSalary is float) && data.baseSalary >= 0 &&
+        (data.positionAllowance is int || data.positionAllowance is float) && data.positionAllowance >= 0 &&
+        (data.dutyShiftCount is int || data.dutyShiftCount is float) && data.dutyShiftCount >= 0 &&
+        (data.dutyAllowance is int || data.dutyAllowance is float) && data.dutyAllowance >= 0 &&
+        (data.bonus is int || data.bonus is float) && data.bonus >= 0 &&
+        (data.deductions is int || data.deductions is float) && data.deductions >= 0 &&
+        (data.netSalary is int || data.netSalary is float) && data.netSalary >= 0 &&
+        data.status in ['draft', 'approved', 'paid'] &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCandidate(data) {
+      return data.keys().hasAll(['candidateCode', 'fullName', 'phone', 'appliedPosition', 'department', 'experienceYears', 'hasLicense', 'stage', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['candidateCode', 'fullName', 'phone', 'email', 'appliedPosition', 'department', 'degree', 'experienceYears', 'hasLicense', 'stage', 'interviewDate', 'notes', 'createdBy', 'createdAt', 'updatedAt']) &&
+        data.candidateCode is string && data.candidateCode.size() > 0 && data.candidateCode.size() <= 40 &&
+        data.fullName is string && data.fullName.size() > 0 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() > 0 && data.phone.size() <= 30 &&
+        (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+        data.appliedPosition is string && data.appliedPosition.size() > 0 && data.appliedPosition.size() <= 120 &&
+        data.department is string && data.department.size() > 0 && data.department.size() <= 120 &&
+        (!('degree' in data) || (data.degree is string && data.degree.size() <= 80)) &&
+        (data.experienceYears is int || data.experienceYears is float) && data.experienceYears >= 0 &&
+        data.hasLicense is bool &&
+        data.stage in ['applied', 'screening', 'interview', 'offered', 'hired', 'rejected'] &&
+        (!('interviewDate' in data) || (data.interviewDate is string && data.interviewDate.size() <= 30)) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 500)) &&
+        data.createdBy is string && data.createdBy.size() > 0 && data.createdBy.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['actorUid', 'actorName', 'actorRole', 'action', 'module', 'createdAt']) &&
+        data.keys().hasOnly(['actorUid', 'actorName', 'actorRole', 'action', 'module', 'targetId', 'details', 'createdAt']) &&
+        data.actorUid is string && data.actorUid.size() > 0 && data.actorUid.size() <= 128 &&
+        data.actorName is string && data.actorName.size() > 0 && data.actorName.size() <= 120 &&
+        data.actorRole is string && data.actorRole.size() > 0 && data.actorRole.size() <= 40 &&
+        data.action is string && data.action.size() > 0 && data.action.size() <= 100 &&
+        data.module is string && data.module.size() > 0 && data.module.size() <= 60 &&
+        (!('targetId' in data) || (data.targetId is string && data.targetId.size() <= 128)) &&
+        (!('details' in data) || (data.details is string && data.details.size() <= 500)) &&
+        data.createdAt is timestamp;
+    }
+
+    // 1. HR Accounts (PII isolated)
+    match /hr_accounts/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isValidId(uid) && isVerifiedUser() && isValidAccount(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          (isAdmin() && incoming().uid == uid) ||
+          (isOwner(uid) && incoming().uid == request.auth.uid &&
+           isBootstrappedAdmin() && incoming().role == 'super_admin' && incoming().active == true)
+        );
+      allow update: if isValidId(uid) && isVerifiedUser() && isValidAccount(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (isOwner(uid) &&
+           incoming().role == existing().role &&
+           incoming().active == existing().active &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'updatedAt']))
+        );
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 2. Departments
+    match /hr_departments/{deptId} {
+      allow get: if isValidId(deptId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(deptId) && isHRAdmin() && isValidDepartment(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(deptId) && isHRAdmin() && isValidDepartment(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(deptId) && isAdmin();
+    }
+
+    // 3. Public Staff Roster (Non-PII)
+    match /hr_roster/{empId} {
+      allow get: if isValidId(empId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(empId) && isHRAdmin() && isValidRoster(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(empId) && isHRAdmin() && isValidRoster(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(empId) && isAdmin();
+    }
+
+    // 4. Confidential Employee Profiles
+    match /hr_employees/{empId} {
+      allow get: if isValidId(empId) && (isManagerOrHR() || (isActiveUser() && existing().ownerUid == request.auth.uid));
+      allow list: if isManagerOrHR();
+      allow create: if isValidId(empId) && isHRAdmin() && isValidEmployee(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(empId) && isHRAdmin() && isValidEmployee(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(empId) && isAdmin();
+    }
+
+    // 5. Medical Licenses & CME
+    match /hr_licenses/{licenseId} {
+      allow get: if isValidId(licenseId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(licenseId) && isHRAdmin() && isValidLicense(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/hr_employees/$(incoming().employeeId));
+      allow update: if isValidId(licenseId) && isManagerOrHR() && isValidLicense(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(licenseId) && isAdmin();
+    }
+
+    // 6. Duty Shifts & Attendance
+    match /hr_shifts/{shiftId} {
+      allow get: if isValidId(shiftId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(shiftId) && isManagerOrHR() && isValidShift(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/hr_employees/$(incoming().employeeId));
+      allow update: if isValidId(shiftId) && isValidShift(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isManagerOrHR() ||
+          (isActiveUser() && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']))
+        );
+      allow delete: if isValidId(shiftId) && isManagerOrHR();
+    }
+
+    // 7. Leave Requests
+    match /hr_leaves/{leaveId} {
+      allow get: if isValidId(leaveId) && isActiveUser();
+      allow list: if isActiveUser();
+      allow create: if isValidId(leaveId) && isActiveUser() && isValidLeave(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/hr_employees/$(incoming().employeeId));
+      allow update: if isValidId(leaveId) && isValidLeave(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().status == 'pending' && isManagerOrHR() &&
+           incoming().diff(existing()).affectedKeys().hasOnly(['status', 'reviewerName', 'reviewNote', 'updatedAt']))
+        );
+      allow delete: if isValidId(leaveId) && isAdmin();
+    }
+
+    // 8. Payrolls (Confidential)
+    match /hr_payrolls/{payrollId} {
+      allow get: if isValidId(payrollId) && isHRAdmin();
+      allow list: if isHRAdmin();
+      allow create: if isValidId(payrollId) && isHRAdmin() && isValidPayroll(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        exists(/databases/$(database)/documents/hr_employees/$(incoming().employeeId));
+      allow update: if isValidId(payrollId) && isValidPayroll(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().employeeId == existing().employeeId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (existing().status != 'paid' && isHRAdmin())
+        );
+      allow delete: if isValidId(payrollId) && isAdmin();
+    }
+
+    // 9. Recruitment Candidates
+    match /hr_candidates/{candidateId} {
+      allow get: if isValidId(candidateId) && isManagerOrHR();
+      allow list: if isManagerOrHR();
+      allow create: if isValidId(candidateId) && isHRAdmin() && isValidCandidate(incoming()) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(candidateId) && isManagerOrHR() && isValidCandidate(incoming()) &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time;
+      allow delete: if isValidId(candidateId) && isAdmin();
+    }
+
+    // 10. Audit Logs (Append-only)
+    match /hr_audit_logs/{logId} {
+      allow get: if isValidId(logId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(logId) && isActiveUser() && isValidAuditLog(incoming()) &&
+        incoming().actorUid == request.auth.uid &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

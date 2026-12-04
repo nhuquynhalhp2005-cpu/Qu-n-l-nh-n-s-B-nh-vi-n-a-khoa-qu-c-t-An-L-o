@@ -1,0 +1,6 @@
+{
+  "name": "Quản lý Nhân sự — Bệnh viện Đa khoa Quốc tế An Lão",
+  "description": "Hệ thống quản lý nhân sự toàn diện cho Bệnh viện Đa khoa Quốc tế An Lão: Hồ sơ nhân sự, Giấy phép hành nghề (GPHN) & CME, Lịch trực & Chấm công, Nghỉ phép, Bảng lương, Tuyển dụng và Quản trị khoa phòng.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
